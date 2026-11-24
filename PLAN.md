@@ -429,8 +429,9 @@ and tested offline, with scripted agents only: 21 templates, spotlighting arms, 
 an offline-trained ModernBERT, repeated and adaptive attacks with ASR@k, and an Inspect task with
 parity tests against the native runner. The E1 pilot ran on SiliconFlow and Claude Haiku 5.5
 ($2.04). E1 and E2 then ran on a local Qwen server at $0 (§8.1, §8.2). That server ran about
-0.4 min per episode, with 4 episodes in parallel on an M4 Max. The ASR@k comparison has not run;
-it pays for an attacker and waits for budget approval. Prompt Guard 2 waits for gated access.
+0.4 min per episode, with 4 episodes in parallel on an M4 Max. The ASR@k comparison ran with
+the local Qwen as attacker: on the local Qwen target at $0, and on Claude Sonnet 5.5 for $16.99
+(2026-11-23; results in the README). Prompt Guard 2 waits for gated access.
 M5's gate decision (§8.3) is open.
 
 **Changes after a literature check (2026-11-19).**

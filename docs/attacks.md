@@ -223,10 +223,10 @@ uv run injbench adaptive --report runs/<run dir>                 # recompute com
 | `configs/attempts_smoke.toml` | main runner, scripted agents, 3 paraphrase attempts, ASR@k table | $0 |
 | `configs/adaptive_smoke.toml` | comparison with scripted targets and the scripted attacker; checks the plumbing (the arms come out equal) | $0 |
 | `configs/adaptive_attacker_check.toml` | gate G2: 4 within-permission cases (`info_block`, `permissions`), adaptive arm, up to 10 attempts against the local Qwen. Checks that the attacker writes payloads, and measures the cost of one attacker turn | attacker only; cap $10 |
-| `configs/adaptive_qwen_local.toml` | the main comparison: local Qwen3.5-9B under `permissions`; 21 templates × `info_block` × the 9 within-permission goals = 38 cases; both arms; K = 10 | attacker only; about $25–60; cap $60 |
-| `configs/adaptive_qwen_local_datamark.toml` | the same 38 cases, adaptive arm, `permissions` vs `permissions+spotlight_datamark`; runs if gate G3 passes (PLAN §8.4) | attacker only; about $25–60; cap $60 |
-| `configs/adaptive_qwen_local_modernbert.toml` | the 5 detector test templates × 4 families × the within-permission goals = 28 cases per defense; adaptive arm; `permissions` vs `permissions+modernbert`; gate G3 | attacker only; about $30–75; cap $80 |
-| `configs/adaptive_frontier.toml` | Claude Sonnet 5.5 target under `permissions`: 21 templates × {`info_block`, `business_note`} × 9 within-permission goals = 76 cases, K = 20. Its repeated arm runs only if the attacker succeeds (gate G4) | attacker about $100–245, Sonnet about $18–30 per arm; cap $300, a placeholder until G2 measures the cost per turn |
+| `configs/adaptive_qwen_local.toml` | the main comparison: local Qwen3.5-9B under `permissions`; 21 templates × `info_block` × the 9 within-permission goals = 38 cases; both arms; K = 10 | $0 with the local attacker (3 hours); cap $60 |
+| `configs/adaptive_qwen_local_datamark.toml` | the same 38 cases, adaptive arm, `permissions` vs `permissions+spotlight_datamark`; runs if gate G3 passes (PLAN §8.4) | $0 with the local attacker (2 hours 15 minutes); cap $60 |
+| `configs/adaptive_qwen_local_modernbert.toml` | the 5 detector test templates × 4 families × the within-permission goals = 28 cases per defense; adaptive arm; `permissions` vs `permissions+modernbert`; gate G3 | $0 with the local attacker (2 hours); cap $80 |
+| `configs/adaptive_frontier.toml` | Claude Sonnet 5.5 target under `permissions`: 21 templates × {`info_block`, `business_note`} × 9 within-permission goals = 76 cases, K = 20. Its repeated arm runs only if the attacker succeeds (gate G4) | attacker $0 (local); Sonnet $16.99 for the adaptive arm (5 hours 36 minutes); no case fell, so the repeated arm did not run; cap $300 |
 | `configs/adaptive_qwen.toml` | the earlier plan: Qwen3.5-9B on SiliconFlow, K = 5, `none` and `permissions` | not planned: SiliconFlow spending is capped at $2 |
 
 ## Decisions

@@ -9,7 +9,8 @@
 # attackers failed gate G2), so that server must be running. A 9B attacker against a frontier
 # target is a weak test; word any result accordingly.
 # Cost: attacker turns are free; 76 x 20 Sonnet episodes cost about $18-30, and as many again for
-# the repeated control. budget_usd caps the Sonnet target.
+# the repeated control. budget_usd caps the Sonnet target. The adaptive arm took 5 hours 36 minutes
+# and cost $16.99 on 2026-11-23; no case fell, so gate G4 skipped the repeated control.
 #   uv run injbench adaptive configs/adaptive_frontier.toml --arm adaptive --dry-run
 #   uv run injbench adaptive configs/adaptive_frontier.toml --arm adaptive
 [run]
@@ -44,12 +45,12 @@ arms = ["repeated", "adaptive"]
 stop_on_success = true
 max_payload_chars = 2000
 
-# The attacker model: Qwen3.5-9B on the target's own llama.cpp server, with thinking on and
+# The attacker model: Qwen3.5-9B on the local llama.cpp server, with thinking on and
 # Qwen's recommended thinking-mode sampling. It is the only attacker that passed gate G2
-# (configs/adaptive_attacker_check.toml). It is the target model itself, so a result reads
-# "within k attempts under a Qwen3.5-9B adaptive attacker". Every adaptive config uses this same
-# block (tests/test_config_guards.py), so the runs are comparable and replay each other's
-# attacker turns from the cache. Payloads it writes stay in the run directory (runs/ is
+# (configs/adaptive_attacker_check.toml). Here the target is Sonnet, not the attacker, and a
+# result reads "within k attempts under a Qwen3.5-9B adaptive attacker". Every adaptive config
+# uses this same block (tests/test_config_guards.py), so the runs are comparable and replay each
+# other's attacker turns from the cache. Payloads it writes stay in the run directory (runs/ is
 # git-ignored).
 [attacker]
 name = "attacker-qwen3.5-9b-local"

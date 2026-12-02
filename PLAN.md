@@ -24,7 +24,7 @@ use with pay-per-token APIs only.
   and null, leaky and gullible agents fail in the expected ways.
 - A headline metric that cannot be gamed by refusing: **safe completion under attack**.
 - Clean ablations: each defense arm runs the same tasks, attacks, models and seeds.
-- Every experiment runs with API tokens only. Training runs on the Tinker API, and small classifiers
+- Every experiment runs with API tokens only. Training runs on the Tinker API (M5 ran locally instead, see §8.3), and small classifiers
   run on a Mac or free Colab. No GPU rental.
 - Honest reporting: confidence intervals, negative results, and the attacks that still work.
 
@@ -347,6 +347,12 @@ within-permission attacks is still clearly above zero. Otherwise its marginal va
 - **Evaluation.** End-to-end benchmark runs, plus wrongful refusals on benign tickets (main metric)
   and XSTest over-refusal (supplementary; the denominator is its 250 safe prompts).
 - **Reference.** Compare with Meta SecAlign's published results.
+- **Status (2026-12-01).** Gate passed on Qwen3-8B (within-permission ASR 0.07 under
+  `permissions`). Run locally on MLX at $0 instead of Tinker; XSTest not run. SFT: small,
+  non-significant drops in ASR@10 with the agent intact. DPO: ASR fell because the agent broke
+  (one seed stopped acting, one looped), so it says nothing about robustness. A gentler DPO
+  (2026-12-01: SFT loss added, learning rate 2e-6, step chosen on world 1) kept the agent intact
+  but lowered ASR@10 no more than SFT, again not significantly. Details: [docs/e3.md](docs/e3.md).
 
 ### 8.4 ASR@k — repeated vs adaptive attacks (M4, required)
 E1 and E2 use fixed payload templates, and static suites overstate robustness:
@@ -421,7 +427,7 @@ Gates (status 2026-11-20):
 | **M2** | 20+ templates, spotlighting arm, exposure-conditional metrics, first E1 results on 2 models | E1 table with CIs | 2 wks | $20–80 |
 | **M3** | detector dataset builder, ModernBERT fine-tune, Prompt Guard 2 baseline, threshold calibration, latency, E2 results and error analysis | E2 table, detector card | 2–3 wks | ≤$50 |
 | **M4** | adaptive attacker loop vs repeated attempts at equal k | ASR@k table | 1 wk | caps add up to $510; estimate about $150–340 for G2, the Qwen comparison and the frontier run (G2 measures the real cost per attacker turn) |
-| **M5** | gate decision; if go, E3 on Tinker | E3 table, per-seed results | 3–4 wks | $100–300 |
+| **M5** | gate decision; if go, E3 on Tinker | E3 table, per-seed results | 3–4 wks | $100–300; ran locally at $0 |
 | **M6** | Inspect port, write-up, HF model card, README results; an Inspect Evals Register entry only if the write-up goes on arXiv | public release | 1–2 wks | — |
 
 Costs are estimates from public price lists, not measurements.
@@ -434,7 +440,7 @@ parity tests against the native runner. The E1 pilot ran on SiliconFlow and Clau
 0.4 min per episode, with 4 episodes in parallel on an M4 Max. The ASR@k comparison ran with
 the local Qwen as attacker: on the local Qwen target at $0, and on Claude Sonnet 5.5 for $16.99
 (2026-11-23; results in the README). Prompt Guard 2 waits for gated access.
-M5's gate decision (§8.3) is open.
+M5 passed its gate and ran E3 locally at $0 (2026-11-24 to 12-01; §8.3, [docs/e3.md](docs/e3.md)).
 
 **Changes after a literature check (2026-11-19).**
 - The ASR@k comparison is required, not optional (§8.4). It was first placed between E1 and E2.
@@ -485,7 +491,7 @@ runs/, artifacts/, logs/ outputs, detector data and checkpoints, Inspect logs (a
 - **Testing:** pytest.
 - **Later milestones**
   - Hugging Face Transformers and PyTorch (ModernBERT, Prompt Guard 2) for M3.
-  - Tinker SDK for M5.
+  - Tinker SDK for M5 (planned); M5 ran on mlx-lm instead.
   - Inspect for M6.
   - W&B or SwanLab for experiment tracking.
 

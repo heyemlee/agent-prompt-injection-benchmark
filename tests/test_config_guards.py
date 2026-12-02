@@ -56,13 +56,19 @@ def test_local_models_keep_their_address_out_of_the_repo_and_thinking_off():
         assert kwargs == {"enable_thinking": False}, path.name
 
 
-def test_local_qwen_configs_send_identical_requests():
+def test_local_configs_send_identical_requests():
     """G0, E1, E2 and the adaptive runs replay each other's episodes from the cache only if the
-    model block is the same everywhere (the model string and parameters are in the cache key)."""
-    blocks = {path.name: m for path, m in _local_models()}
-    reference = blocks["qwen_local.toml"]
-    for name, m in blocks.items():
-        assert m == reference, name
+    model block is the same everywhere (the model string and parameters are in the cache key).
+    One block per served model: Qwen3.5-9B on llama.cpp, Qwen3-8B on MLX (M5/E3). E3's trained
+    models differ from the base only in their name and LoRA adapter."""
+    blocks: dict[str, dict] = {}
+    for path, m in _local_models():
+        body = {k: v for k, v in m["extra_params"]["extra_body"].items() if k != "adapters"}
+        m = {**m, "extra_params": {**m["extra_params"], "extra_body": body}}
+        m.pop("name")
+        reference = blocks.setdefault(m["model"], m)
+        assert m == reference, path.name
+    assert set(blocks) == {"unsloth/Qwen3.5-9B-GGUF:Q8_0", "mlx-community/Qwen3-8B-4bit"}
 
 
 def test_paid_adaptive_configs_share_one_attacker():

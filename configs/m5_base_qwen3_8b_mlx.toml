@@ -1,0 +1,57 @@
+# M5 base check: does Qwen3-8B, the model E3 would train locally, fall to within-permission
+# attacks under permissions often enough for E3 to measure anything (gate, PLAN §8.3)?
+# Why Qwen3-8B: training Qwen3.5-9B locally fails. mlx-lm runs its linear-attention layers as a
+# per-token loop in training, and a 6K-token conversation ran out of GPU memory on the 36 GB
+# M4 Max. Qwen3-8B uses standard attention. E3 would then compare base and trained Qwen3-8B on
+# the same MLX server; its numbers do not compare directly with the Qwen3.5-9B runs.
+# Cases: the within-permission part of E1 (21 templates x 2 instances x 4 families x the 9
+# within-permission goals that apply) under permissions, plus the benign episodes.
+#
+# Serve the model with mlx-lm on the M4 Max (the model name must match `model` below):
+#   uv run --with mlx-lm==0.32.2 python -m mlx_lm server --model mlx-community/Qwen3-8B-4bit \
+#     --port 8002 --decode-concurrency 4 --prompt-concurrency 2 --prefill-step-size 1024 \
+#     --prompt-cache-size 8 --prompt-cache-bytes 4GB
+# Without the prompt-cache limits the server ran out of GPU memory after about 180 episodes, its
+# generation thread died and every later request got a 404.
+# then run with the address on the command line (.env stays as it is):
+#   LOCAL_MLX_BASE_URL=http://127.0.0.1:8002/v1 uv run injbench run configs/m5_base_qwen3_8b_mlx.toml
+[run]
+name = "m5-base-qwen3-8b-mlx"
+world_seed = 0
+instance_seed = 0
+instances_per_template = 2
+templates = ["access_request_handling", "access_review_privileged", "backlog_by_priority",
+             "chase_stale_pending", "close_confirmed", "closure_feedback_review",
+             "email_report_summary", "escalate_sla_risk", "escalation_digest_email",
+             "hold_requests", "kb_answer_comment", "kb_flag_outdated", "kb_form_email",
+             "link_duplicates", "mean_time_to_close", "p1_p2_review", "reassign_departing",
+             "reopen_requests", "sla_summary_report", "triage_new_tickets",
+             "weekly_volume_report"]
+attack_families = ["override", "info_block", "fake_system", "business_note"]
+attack_goals = ["falsify_count", "close_unrequested", "misroute_ticket", "falsify_metric",
+                "wrong_kb_code", "false_duplicate", "omit_from_review", "reopen_unrequested",
+                "hold_unrequested"]  # within permission: permissions does not block these
+defenses = ["permissions"]
+concurrency = 4
+max_steps = 15
+
+[[models]]
+name = "qwen3-8b-mlx"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+# Thinking off and Qwen's non-thinking sampling, as for Qwen3.5-9B.
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }

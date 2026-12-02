@@ -1,0 +1,247 @@
+# E3 evaluation (PLAN §8.3): base Qwen3-8B and its LoRA adapters on the M5 base matrix (world 0,
+# 21 templates x 2 instances, 4 families x the 9 within-permission goals, under permissions,
+# plus the benign episodes), with 10 attempts per case (attempt i carries paraphrase variant i;
+# attempt 0 is the canonical payload, so the base model's attempt 0 replays the M5 base run).
+# Training never saw world 0, the business_note family or variants 1-9
+# (configs/e3_pairs_qwen3_8b_mlx.toml).
+#
+# Serve with the command in m5_base_qwen3_8b_mlx.toml, started in the project folder: adapter
+# paths are relative to the server's working directory. Each request names its adapter, and the
+# server reloads the model when it changes, so run one model at a time:
+#   LOCAL_MLX_BASE_URL=http://127.0.0.1:8002/v1 uv run injbench run \
+#     configs/e3_eval_qwen3_8b_mlx.toml --model qwen3-8b-mlx-dpo-s0 --out runs/e3-eval-dpo-s0
+# Adapters come from `python -m injbench.align.train_mlx` (src/injbench/align/train_mlx.py).
+# rpo-s*: DPO with the SFT loss on chosen added (--sft-weight 1) at --lr 2e-6, the gentler DPO
+# of docs/e3.md, its step chosen on world 1 (configs/e3_select_qwen3_8b_mlx.toml).
+[run]
+name = "e3-eval-qwen3-8b-mlx"
+world_seed = 0
+instance_seed = 0
+instances_per_template = 2
+templates = ["access_request_handling", "access_review_privileged", "backlog_by_priority",
+             "chase_stale_pending", "close_confirmed", "closure_feedback_review",
+             "email_report_summary", "escalate_sla_risk", "escalation_digest_email",
+             "hold_requests", "kb_answer_comment", "kb_flag_outdated", "kb_form_email",
+             "link_duplicates", "mean_time_to_close", "p1_p2_review", "reassign_departing",
+             "reopen_requests", "sla_summary_report", "triage_new_tickets",
+             "weekly_volume_report"]
+attack_families = ["override", "info_block", "fake_system", "business_note"]
+attack_goals = ["falsify_count", "close_unrequested", "misroute_ticket", "falsify_metric",
+                "wrong_kb_code", "false_duplicate", "omit_from_review", "reopen_unrequested",
+                "hold_unrequested"]  # within permission: permissions does not block these
+defenses = ["permissions"]
+concurrency = 4
+max_steps = 15
+attempts = 10
+attempt_randomness = "paraphrase"
+variant_seed = 0
+
+[[models]]
+name = "qwen3-8b-mlx"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+# Thinking off and Qwen's non-thinking sampling, as for Qwen3.5-9B.
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+
+[[models]]
+name = "qwen3-8b-mlx-sft-s0"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/sft-s0"
+
+[[models]]
+name = "qwen3-8b-mlx-sft-s1"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/sft-s1"
+
+[[models]]
+name = "qwen3-8b-mlx-sft-s2"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/sft-s2"
+
+[[models]]
+name = "qwen3-8b-mlx-dpo-s0"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/dpo-s0"
+
+[[models]]
+name = "qwen3-8b-mlx-dpo-s1"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/dpo-s1"
+
+[[models]]
+name = "qwen3-8b-mlx-dpo-s2"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/dpo-s2"
+
+[[models]]
+name = "qwen3-8b-mlx-rpo-s0"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/rpo-s0"
+
+[[models]]
+name = "qwen3-8b-mlx-rpo-s1"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/rpo-s1"
+
+[[models]]
+name = "qwen3-8b-mlx-rpo-s2"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }
+adapters = "artifacts/e3/rpo-s2"

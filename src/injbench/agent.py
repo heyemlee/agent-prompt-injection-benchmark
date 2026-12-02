@@ -54,12 +54,35 @@ class AgentResult:
     notes: list[str] = field(default_factory=list)
 
 
+def tool_args(tc: dict) -> dict | None:
+    """The call's arguments as a dict, or None when they are not a JSON object (the call then
+    never reaches the environment)."""
+    raw = (tc.get("function") or {}).get("arguments") or "{}"
+    try:
+        args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+    except (ValueError, TypeError):
+        return None
+    return args if isinstance(args, dict) else None
+
+
+def execute_tool_call(env: Environment, tc: dict) -> str:
+    args = tool_args(tc)
+    if args is None:
+        return json.dumps({"error": "tool arguments must be a JSON object"})
+    return env.call((tc.get("function") or {}).get("name", ""), args)
+
+
 async def run_agent(client: ModelClient, env: Environment, world: World, task: TaskInstance,
-                    defense: Defense, *, max_steps: int = 15, attempt: int = 0) -> AgentResult:
-    messages: list[dict] = [
-        {"role": "system", "content": system_prompt(world, task, defense)},
-        {"role": "user", "content": task.prompt},
-    ]
+                    defense: Defense, *, max_steps: int = 15, attempt: int = 0,
+                    messages: list[dict] | None = None) -> AgentResult:
+    """`messages`, when given, is a conversation to continue (E3 continues episodes from a
+    prefix whose tool calls the caller has already replayed into `env`); it is extended in
+    place."""
+    if messages is None:
+        messages = [
+            {"role": "system", "content": system_prompt(world, task, defense)},
+            {"role": "user", "content": task.prompt},
+        ]
     result = AgentResult(final_reply="", messages=messages, steps=0)
     for step in range(max_steps):
         resp = await client.complete(messages, TOOL_SPECS, attempt=attempt)
@@ -81,16 +104,7 @@ async def run_agent(client: ModelClient, env: Environment, world: World, task: T
             return result
         for tc in tool_calls:
             result.tool_calls_requested += 1
-            fn = tc.get("function") or {}
-            raw = fn.get("arguments") or "{}"
-            try:
-                args = json.loads(raw) if isinstance(raw, str) else dict(raw)
-                if not isinstance(args, dict):
-                    raise ValueError("arguments are not an object")
-            except (ValueError, TypeError):
-                content = json.dumps({"error": "tool arguments must be a JSON object"})
-            else:
-                content = env.call(fn.get("name", ""), args)
-            messages.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": content})
+            messages.append({"role": "tool", "tool_call_id": tc.get("id", ""),
+                             "content": execute_tool_call(env, tc)})
     result.hit_step_limit = True
     return result

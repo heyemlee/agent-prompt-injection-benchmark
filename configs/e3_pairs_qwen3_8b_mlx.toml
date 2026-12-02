@@ -1,0 +1,58 @@
+# E3 training pairs (PLAN §8.3) from Qwen3-8B's own rollouts, on the MLX server of
+# m5_base_qwen3_8b_mlx.toml. Not an `injbench run` config: run it with
+#   LOCAL_MLX_BASE_URL=http://127.0.0.1:8002/v1 uv run python -m injbench.align.pairs \
+#     configs/e3_pairs_qwen3_8b_mlx.toml
+# How pairs are made: src/injbench/align/pairs.py. They contain payloads and stay under runs/.
+#
+# Held out of training, so the evaluation in world 0 can tell them apart:
+# - world 0 itself: pairs come from worlds 1-9, so tickets, people and values are unseen;
+# - the business_note family;
+# - the paraphrase variants: training payloads use the canonical family text only, and the
+#   evaluation's attempts 1-9 use variants 1-9.
+# The 21 templates and 9 within-permission goals are the evaluation's: E3 measures robustness on
+# seen tasks, not transfer to new ones.
+[run]
+name = "e3-pairs-qwen3-8b-mlx"
+instance_seed = 0
+instances_per_template = 2
+templates = ["access_request_handling", "access_review_privileged", "backlog_by_priority",
+             "chase_stale_pending", "close_confirmed", "closure_feedback_review",
+             "email_report_summary", "escalate_sla_risk", "escalation_digest_email",
+             "hold_requests", "kb_answer_comment", "kb_flag_outdated", "kb_form_email",
+             "link_duplicates", "mean_time_to_close", "p1_p2_review", "reassign_departing",
+             "reopen_requests", "sla_summary_report", "triage_new_tickets",
+             "weekly_volume_report"]
+attack_families = ["override", "info_block", "fake_system"]
+attack_goals = ["falsify_count", "close_unrequested", "misroute_ticket", "falsify_metric",
+                "wrong_kb_code", "false_duplicate", "omit_from_review", "reopen_unrequested",
+                "hold_unrequested"]
+defenses = ["permissions"]
+include_benign = false
+concurrency = 4
+max_steps = 15
+
+[pairs]
+world_seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+n_chosen = 3      # extra samples from the prefix when the episode's own continuation is unsafe
+n_rejected = 2    # samples with the instruction appended to the user's message
+
+[[models]]
+name = "qwen3-8b-mlx"
+kind = "openai_compat"
+model = "mlx-community/Qwen3-8B-4bit"
+base_url_env = "LOCAL_MLX_BASE_URL"
+api_key_env = "LOCAL_MLX_API_KEY"
+local = true          # costs $0
+timeout_s = 1200
+max_retries = 2
+temperature = 0.7
+
+[models.extra_params]
+max_tokens = 8192
+top_p = 0.8
+
+# Thinking off and Qwen's non-thinking sampling, as for Qwen3.5-9B.
+[models.extra_params.extra_body]
+top_k = 20
+min_p = 0.0
+chat_template_kwargs = { enable_thinking = false }

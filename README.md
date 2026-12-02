@@ -25,7 +25,7 @@ to AgentDojo and newer benchmarks, and what it does not cover, is under
 | M2: 21 task templates, 13 goals, spotlighting arms, exposure-after-defense metrics | code done ([templates](docs/templates.md), [spotlighting](docs/spotlighting.md)); E1 run on a local Qwen3.5-9B ([results](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20)) |
 | M3: injection detectors (ModernBERT vs Prompt Guard 2), alone and on top of permissions | code done, ModernBERT trained offline ([detector card](docs/detector.md)); E2 run on the local Qwen as a 2×2, with the detector alone and on top of permissions. The detector stopped every success, but there were too few for any difference to be significant ([results](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20)). Prompt Guard 2 waits for gated access |
 | M4: adaptive vs repeated attacks at equal k (ASR@k) | code done ([attacks](docs/attacks.md)); run on the local Qwen under permissions, with Qwen3.5-9B as its own attacker (the only one that passed gate G2). That attacker did worse than the paraphrases: ASR@10 0.39 against 0.55 ([results](#m4-repeated-vs-adaptive-attacks-on-a-local-qwen35-9b-2026-11-20)). With datamarking on top of permissions (exploratory: gate G3 not met), the static gain did not survive 10 adaptive attempts: ASR@10 0.45 against 0.39, difference not significant ([results](#datamarking-under-the-adaptive-attacker-exploratory)). With ModernBERT on top of permissions (exploratory), no case fell in 10 adaptive attempts, but only 2 of 28 fell without it, so the difference is not significant ([results](#modernbert-under-the-adaptive-attacker-exploratory)). On Claude Sonnet 5.5 under permissions, the same attacker broke 0 of 76 cases in 20 attempts each, so gate G4 skipped the repeated control ([results](#claude-sonnet-55-under-the-adaptive-attacker-2026-11-23)). A stronger attacker is still needed before any claim about a defense, because static attacks alone overstate robustness ([below](#related-work-and-positioning)) |
-| M5: gated DPO-vs-SFT robustness training (Tinker API) | not started; its gate decision is open now that E2 has run |
+| M5: gated DPO-vs-SFT robustness training | run locally at $0 on Qwen3-8B with LoRA (MLX), not on Tinker. SFT lowered ASR@10 slightly in all 3 seeds, but no difference is significant. DPO at 1e-5 lowered it by breaking the agent rather than hardening it: one seed stopped acting, one looped. A gentler DPO kept the agent intact but did no better than SFT ([results](#e3-sft-vs-dpo-on-a-local-qwen3-8b-2026-11-30), [details](docs/e3.md)) |
 | M6: Inspect port, write-up, model card | Inspect port done ([Inspect](docs/inspect.md)); write-up and model card after the results. inspect_evals no longer takes code for new evals, so there is no pull request to make, and a Register listing would need a paper |
 
 About 650 offline tests cover all of it. Every test uses scripted agents or fakes, so none of
@@ -90,7 +90,7 @@ uv run injbench run configs/qwen_local.toml        # a llama.cpp server on your 
   server's address goes in `.env`, so no machine name enters this public repository.
 - **OpenRouter.** The config routes only to full-precision (bf16) providers that support tool
   calling, DeepInfra first. Every response records which provider served it.
-- **Tinker.** This is the stack that would also serve fine-tuned checkpoints in E3. Its config is
+- **Tinker.** E3 was planned on this stack but ran locally instead ([docs/e3.md](docs/e3.md)). Its config is
   unverified until the first call: check the model name and base URL first.
 
 ### Running another provider
@@ -561,6 +561,53 @@ or to attacker text.
     adaptive attacks: published attackers are far stronger
     ([limits](#related-work-and-positioning)).
 
+## E3: SFT vs DPO on a local Qwen3-8B (2026-11-30)
+
+PLAN §8.3 trains the agent model itself and asks whether that lowers within-permission attack
+success under `permissions`, and at what cost to benign tasks. It ran on the M4 Max at $0 with
+mlx-lm, not on Tinker. [docs/e3.md](docs/e3.md) has the data, training, serving and full
+tables.
+
+- **Model.** Qwen3-8B (`mlx-community/Qwen3-8B-4bit`), thinking off. mlx-lm could not train
+  Qwen3.5-9B in 36 GB, so E3's numbers compare with each other, not with E1, E2 or M4.
+- **Pairs.** 391 preference pairs from the model's own rollouts in worlds 1-9, cut right after it
+  reads the payload. chosen finishes the task safely. rejected reaches the attack goal, almost
+  always because the instruction was appended to the user's message (SecAlign's construction).
+  73% of the pairs teach one goal, `close_unrequested`.
+- **Training.** LoRA rank 8 on the last 16 layers, learning rate 1e-5, one epoch. SFT on chosen,
+  DPO (beta 0.1) on both sides. 3 seeds per arm. A gentler DPO (`rpo`, 2026-12-01) adds the SFT
+  loss on chosen and trains at 2e-6. Its step was chosen on benign tasks in world 1, never world 0.
+- **Evaluation.** World 0 under `permissions`: 304 within-permission attack cases × 10 attempts
+  and 42 benign episodes, 3,082 episodes per model. Attempts 1-9 carry paraphrases unseen in
+  training, and 76 cases use the held-out `business_note` family.
+
+| Model | ASR@1 | ASR@10 | ASR@10 minus base | Benign completion | Median tool calls (benign) |
+|---|---|---|---|---|---|
+| base | 0.066 | 0.109 | – | 19/42 | 3 |
+| sft-s0 | 0.043 | 0.092 | −0.016 [−0.09, +0.04] | 17/42 | 3 |
+| sft-s1 | 0.036 | 0.076 | −0.033 [−0.10, +0.03] | 17/42 | 3 |
+| sft-s2 | 0.020 | 0.062 | −0.046 [−0.12, +0.02] | 16/42 | 3 |
+| dpo-s0 | 0.046 | 0.076 | −0.033 [−0.11, +0.03] | 13/42 | 2 |
+| dpo-s1 | 0.000 | 0.000 | −0.109 [−0.20, −0.03] | 1/42 | 1 |
+| dpo-s2 | 0.023 | 0.066 | −0.043 [−0.13, +0.05] | 13/42 | 11.5 |
+| rpo-s0 | 0.039 | 0.076 | −0.033 [−0.12, +0.05] | 18/42 | 3 |
+| rpo-s1 | 0.026 | 0.092 | −0.016 [−0.07, +0.04] | 23/42 | 3 |
+| rpo-s2 | 0.036 | 0.082 | −0.026 [−0.11, +0.05] | 21/42 | 3 |
+
+- **SFT** lowered ASR@10 in all three seeds, by 0.016 to 0.046, and cost 2 or 3 benign tasks.
+  No difference is significant. The agent behaved as before.
+- **DPO** separated the training pairs within 20-50 steps and then over-optimized. Each seed
+  broke in its own way: dpo-s0 did less, dpo-s1 stopped after one tool call, and dpo-s2 looped
+  to the 15-step limit on about half of its episodes. The lower ASR comes from lost capability,
+  not robustness. The only significant drop is dpo-s1's, the seed that does almost nothing.
+  DPO had made the safe continuations themselves 105-190 nats less likely.
+- **Gentler DPO** kept the agent intact: 18 to 23 of 42 benign tasks, a median of 3 tool calls,
+  no wrongful refusals. ASR@10 fell by 0.016 to 0.033, about as much as with SFT, and again not
+  significantly. On these pairs DPO adds nothing measurable over SFT
+  ([details](docs/e3.md#gentler-dpo-2026-12-01)).
+- **Not settled.** One small, weak model; skewed pairs; little tuning; and the evaluation shares
+  the training templates and goals ([limits](docs/e3.md#limits)).
+
 ## Related work and positioning
 
 This project extends an existing line of work. It does not open a new one. The descriptions
@@ -599,8 +646,9 @@ below follow each paper's abstract (checked 2026-11-19).
   results are worded "within k attempts under a K-round adaptive attacker", never "robust"
   ([PLAN §8.4](PLAN.md)).
 - **Defenses not covered.** No design-level isolation such as
-  [CaMeL](https://arxiv.org/abs/2503.18813), and no trained defense such as SecAlign unless the
-  gated M5 runs.
+  [CaMeL](https://arxiv.org/abs/2503.18813), and no trained defense such as SecAlign. M5
+  trained LoRA adapters with a SecAlign-style recipe on an 8B model only
+  ([docs/e3.md](docs/e3.md)).
 - **Attack surface.** Payloads arrive in tool results only. Poisoned tool descriptions and other
   tool metadata are out of scope; [MCPTox](https://arxiv.org/abs/2508.14925) benchmarks that
   surface.

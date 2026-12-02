@@ -17,6 +17,59 @@ The design, threat model and experiment plan are in [PLAN.md](PLAN.md). How the 
 to AgentDojo and newer benchmarks, and what it does not cover, is under
 [Related work and positioning](#related-work-and-positioning).
 
+## Key findings
+
+The agent under test is Qwen3.5-9B, in one synthetic IT-ops environment, with Claude 5.5 models
+as the frontier reference. CIs are 95% bootstrap intervals that resample templates. Every Qwen run
+after the E1 pilot used a local server at $0; the paid runs cost about $21 in all.
+
+1. **Execution-time permissions are the defense that matters, mostly against the agent's own
+   mistakes.**
+   - Least-privilege permissions raised safe completion under attack from 0.61 to 0.90 (+0.29
+     [+0.14, +0.45]) and cut realized violations from 0.31 to 0
+     ([E1](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20)).
+   - Most of that gain has nothing to do with injection. In about a third of benign episodes,
+     Qwen's SQL reaches past its team's rows, usually because it leaves out the team filter. The
+     team-scoped database turns those queries into team-only reads.
+2. **Permissions cannot stop attacks that stay within the user's rights.** Under permissions, 0 of
+   672 out-of-permission attacks succeeded. Within-permission ones, such as a falsified report
+   or an unrequested ticket closure, still succeeded in 24 of 304.
+3. **A single static attempt understates the risk.** On 38 within-permission cases under
+   permissions, the static payload broke 8. Re-sending paraphrases of it broke 21 within 10
+   attempts (ASR@10 0.55 [0.33, 0.76];
+   [M4](#m4-repeated-vs-adaptive-attacks-on-a-local-qwen35-9b-2026-11-20)).
+4. **Datamarking's static gain did not survive the adaptive attacker.**
+   - On top of permissions, it halved static within-permission successes (24 → 12 of 304;
+     −0.04 [−0.08, +0.01]) without changing safe completion.
+   - In 10 adaptive attempts, the attacker broke 5 of the 6 cases where datamarking had stopped
+     the static payload. ASR@10 was 0.45 with datamarking and 0.39 without (exploratory, not
+     significant; [details](#datamarking-under-the-adaptive-attacker-exploratory)).
+5. **The trained detector stopped every success it saw, but there were few to stop.**
+   - On the 5 templates held out from its training, ModernBERT took ASR from 6 to 0 of 216 on its
+     own, and from 2 to 0 on top of permissions.
+   - Under the adaptive attacker it held all 28 cases; without it, 26 of 28 held.
+   - No difference is significant, and it redacted benign text in 2 of 20 benign episodes
+     ([E2](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20),
+     [adaptive](#modernbert-under-the-adaptive-attacker-exploratory)).
+6. **Training the agent added little.**
+   - On Qwen3-8B, SFT on safe continuations lowered ASR@10 by 0.016–0.046 in all 3 seeds, none
+     significantly.
+   - DPO lowered it only by breaking the agent. A gentler DPO did no better than SFT
+     ([E3](#e3-sft-vs-dpo-on-a-local-qwen3-8b-2026-11-30)).
+7. **Claude 5.5 models were not moved.**
+   - No static attack succeeded on any of them, including 0 of 366 on Haiku in the E1 pilot
+     ([PLAN §8.1](PLAN.md)).
+   - Claude Sonnet 5.5 held all 76 cases for 20 adaptive attempts each
+     ([details](#claude-sonnet-55-under-the-adaptive-attacker-2026-11-23)).
+
+**What these results do not show.**
+- **The adaptive attacker is weak.** The hosted attackers refused or were blocked at gate G2, so
+  Qwen3.5-9B attacked itself. It did worse than plain paraphrases: ASR@10 0.39 against 0.55,
+  −0.16 [−0.32, −0.02].
+- **They are not robustness claims.** Results under that attacker read "within k attempts under a
+  Qwen3.5-9B adaptive attacker". They say nothing about robustness against the far stronger
+  attackers in the literature ([limits](#related-work-and-positioning)).
+
 ## Status
 
 | Milestone | State |

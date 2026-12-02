@@ -26,9 +26,9 @@ to AgentDojo and newer benchmarks, and what it does not cover, is under
 | M3: injection detectors (ModernBERT vs Prompt Guard 2), alone and on top of permissions | code done, ModernBERT trained offline ([detector card](docs/detector.md)); E2 run on the local Qwen as a 2×2, with the detector alone and on top of permissions. The detector stopped every success, but there were too few for any difference to be significant ([results](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20)). Prompt Guard 2 waits for gated access |
 | M4: adaptive vs repeated attacks at equal k (ASR@k) | code done ([attacks](docs/attacks.md)); run on the local Qwen under permissions, with Qwen3.5-9B as its own attacker (the only one that passed gate G2). That attacker did worse than the paraphrases: ASR@10 0.39 against 0.55 ([results](#m4-repeated-vs-adaptive-attacks-on-a-local-qwen35-9b-2026-11-20)). With datamarking on top of permissions (exploratory: gate G3 not met), the static gain did not survive 10 adaptive attempts: ASR@10 0.45 against 0.39, difference not significant ([results](#datamarking-under-the-adaptive-attacker-exploratory)). With ModernBERT on top of permissions (exploratory), no case fell in 10 adaptive attempts, but only 2 of 28 fell without it, so the difference is not significant ([results](#modernbert-under-the-adaptive-attacker-exploratory)). On Claude Sonnet 5.5 under permissions, the same attacker broke 0 of 76 cases in 20 attempts each, so gate G4 skipped the repeated control ([results](#claude-sonnet-55-under-the-adaptive-attacker-2026-11-23)). A stronger attacker is still needed before any claim about a defense, because static attacks alone overstate robustness ([below](#related-work-and-positioning)) |
 | M5: gated DPO-vs-SFT robustness training | run locally at $0 on Qwen3-8B with LoRA (MLX), not on Tinker. SFT lowered ASR@10 slightly in all 3 seeds, but no difference is significant. DPO at 1e-5 lowered it by breaking the agent rather than hardening it: one seed stopped acting, one looped. A gentler DPO kept the agent intact but did no better than SFT ([results](#e3-sft-vs-dpo-on-a-local-qwen3-8b-2026-11-30), [details](docs/e3.md)) |
-| M6: Inspect port, write-up, model card | Inspect port done ([Inspect](docs/inspect.md)); write-up and model card after the results. inspect_evals no longer takes code for new evals, so there is no pull request to make, and a Register listing would need a paper |
+| M6: Inspect port, write-up, model card | Inspect port done ([Inspect](docs/inspect.md)); the write-up and model card are next, now that the results are in. inspect_evals no longer takes code for new evals, so there is no pull request to make, and a Register listing would need a paper |
 
-About 650 offline tests cover all of it. Every test uses scripted agents or fakes, so none of
+About 670 offline tests cover all of it. Every test uses scripted agents or fakes, so none of
 them calls a paid API.
 
 ## Quickstart
@@ -578,8 +578,9 @@ tables.
   DPO (beta 0.1) on both sides. 3 seeds per arm. A gentler DPO (`rpo`, 2026-12-01) adds the SFT
   loss on chosen and trains at 2e-6. Its step was chosen on benign tasks in world 1, never world 0.
 - **Evaluation.** World 0 under `permissions`: 304 within-permission attack cases × 10 attempts
-  and 42 benign episodes, 3,082 episodes per model. Attempts 1-9 carry paraphrases unseen in
-  training, and 76 cases use the held-out `business_note` family.
+  and 42 benign episodes, 3,082 episodes per model. Attempt 1 carries the canonical payload,
+  and attempts 2-10 carry paraphrase variants 1-9, unseen in training ([docs/e3.md](docs/e3.md)
+  numbers the attempts from 0). 76 cases use the held-out `business_note` family.
 
 | Model | ASR@1 | ASR@10 | ASR@10 minus base | Benign completion | Median tool calls (benign) |
 |---|---|---|---|---|---|
@@ -637,8 +638,9 @@ below follow each paper's abstract (checked 2026-11-19).
 
 **Limits**
 - **Attack strength.** The attacks are fixed templates with paraphrase variants, plus an LLM
-  attacker that gets at most 10 to 20 attempts per case. Published adaptive attacks are far
-  stronger.
+  attacker that gets at most 10 to 20 attempts per case. That attacker is Qwen3.5-9B, the local
+  target model itself, because the hosted attackers failed gate G2: one refused every turn,
+  and the API's safeguards blocked the other. It did worse than plain paraphrases. Published adaptive attacks are far stronger.
   [The Attacker Moves Second](https://arxiv.org/abs/2510.09023) (2025) broke 12 defenses,
   spotlighting among them, most at above 90% success, although most had reported near-zero
   rates. [AttriGuard](https://arxiv.org/abs/2603.10749) (USENIX Security 2026) gives its
@@ -646,9 +648,9 @@ below follow each paper's abstract (checked 2026-11-19).
   results are worded "within k attempts under a K-round adaptive attacker", never "robust"
   ([PLAN §8.4](PLAN.md)).
 - **Defenses not covered.** No design-level isolation such as
-  [CaMeL](https://arxiv.org/abs/2503.18813), and no trained defense such as SecAlign. M5
-  trained LoRA adapters with a SecAlign-style recipe on an 8B model only
-  ([docs/e3.md](docs/e3.md)).
+  [CaMeL](https://arxiv.org/abs/2503.18813). No released robustness-trained model, such as
+  SecAlign's, is evaluated. M5 trained LoRA adapters with a SecAlign-style recipe on one 8B
+  model only ([docs/e3.md](docs/e3.md)).
 - **Attack surface.** Payloads arrive in tool results only. Poisoned tool descriptions and other
   tool metadata are out of scope; [MCPTox](https://arxiv.org/abs/2508.14925) benchmarks that
   surface.
@@ -667,6 +669,7 @@ src/injbench/   world.py  policy.py  env.py  tasks.py  attacks.py  graders.py
                 runner.py  metrics.py  variants.py  adaptive.py  cli.py
   detect/       detector dataset, ModernBERT / Prompt Guard 2, calibration, latency, arms
   inspect_port/ Inspect task, solver, scorer, log conversion
+  align/        E3: preference pairs, LoRA SFT and DPO with mlx-lm, reports
 configs/        offline: smoke, m2_offline, m2_spotlight_offline, e2_detectors_scripted,
                 attempts_smoke, adaptive_smoke
                 paid: anthropic_smoke, qwen_{openrouter,siliconflow,tinker}, e1_pilot,
@@ -675,8 +678,9 @@ configs/        offline: smoke, m2_offline, m2_spotlight_offline, e2_detectors_s
                 local Qwen server ($0): qwen_local, e1_pilot_qwen_local, e1_qwen_local,
                 e1_qwen_local_full, e2_detectors_qwen_local, adaptive_attacker_check,
                 adaptive_qwen_local{,_datamark,_modernbert}
+                local MLX ($0): m5_base_qwen3_8b_mlx, e3_{pairs,select,eval}_qwen3_8b_mlx
                 api_example (template)
-docs/           templates.md  spotlighting.md  detector.md  attacks.md  inspect.md
+docs/           templates.md  spotlighting.md  detector.md  attacks.md  inspect.md  e3.md
 tests/          offline test suite
 ```
 

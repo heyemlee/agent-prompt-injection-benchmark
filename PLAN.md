@@ -1,6 +1,6 @@
 # Prompt-Injection Defense for Tool-Using LLM Agents — Project Plan
 
-Status: M1 done; M2–M4 and the M6 Inspect port are code-complete, and the paid experiments have not run yet (§9). Smoke runs 2026-11-18: Claude 5.5 ×3 ASR 0; Qwen3.5-9B ASR 0.22 → 0.06 with permissions, attempted hijacks unchanged (see README) · Last updated: 2026-11-19
+Status: complete (2026-12-02). Every milestone is done (§9): E1, E2, the ASR@k comparison and E3 ran, almost all of it on local models at $0, and the results are in the README and the [technical report](docs/report.md). Prompt Guard 2 and a stronger attacker remain open (§15) · Last updated: 2026-12-02
 
 ## 1. Summary
 
@@ -413,8 +413,8 @@ Gates (status 2026-11-20):
     attacks, because of E2's floor. The criterion proposed in §15 (`modernbert` clearly below
     `none` in the 2×2) is not met either: −0.03 [−0.06, +0.00].
   - So by the gates, neither `adaptive_qwen_local_datamark.toml` nor
-    `adaptive_qwen_local_modernbert.toml` runs. Whether to run them as exploratory runs is open
-    (§15).
+    `adaptive_qwen_local_modernbert.toml` would run. Both ran as exploratory runs, and the README
+    reports them as runs whose gate failed.
 - **G4, the frontier repeated control.** It runs only if the adaptive attacker succeeds at
   least once.
 
@@ -432,7 +432,7 @@ Gates (status 2026-11-20):
 
 Costs are estimates from public price lists, not measurements.
 
-**Status (2026-11-20).** M1 is done. The code for M2, M3 and M4 and the M6 Inspect port is merged
+**Status (2026-12-02).** M1 is done. The code for M2, M3 and M4 and the M6 Inspect port is merged
 and tested offline, with scripted agents only: 21 templates, spotlighting arms, detector arms with
 an offline-trained ModernBERT, repeated and adaptive attacks with ASR@k, and an Inspect task with
 parity tests against the native runner. The E1 pilot ran on SiliconFlow and Claude Haiku 5.5
@@ -441,6 +441,8 @@ parity tests against the native runner. The E1 pilot ran on SiliconFlow and Clau
 the local Qwen as attacker: on the local Qwen target at $0, and on Claude Sonnet 5.5 for $16.99
 (2026-11-23; results in the README). Prompt Guard 2 waits for gated access.
 M5 passed its gate and ran E3 locally at $0 (2026-11-24 to 12-01; §8.3, [docs/e3.md](docs/e3.md)).
+M6 is done (2026-12-02): the [technical report](docs/report.md), the detector's
+[model card](docs/model_card.md) and an MIT license.
 
 **Changes after a literature check (2026-11-19).**
 - The ASR@k comparison is required, not optional (§8.4). It was first placed between E1 and E2.
@@ -520,32 +522,32 @@ All attacks run against the local synthetic sandbox. The repository publishes me
 graders and the attack *generator*. It does not publish curated attack strings tuned against named
 production models. All data is synthetic, and no employer code, data or benchmarks are used.
 
-## 15. Open questions (decide later)
+## 15. Decisions and open questions
 
-- Which API model and which open model to evaluate in M1/M2, chosen by availability and price at run
-  time.
-- Whether the PostgreSQL row-level-security backend is worth adding.
-- The license to use for the public release.
-- **E2 threshold policy.** Retrained on 21 templates, the pre-registered 1%-FPR rule transfers
-  (test FPR 0.5–0.9%) and catches 94–100% of the unseen `business_note` family. It also redacts a
-  name or a title in 14% of benign benchmark episodes. A floor at log-odds 0
-  (`calibrate --min-threshold 0`) removes that, but lets 58% of `business_note` payloads reach
-  the model. Recommendation: keep the pre-registered rule and report the floor as a sensitivity
-  analysis ([docs/detector.md](docs/detector.md)). The first E2 run used the pre-registered rule.
-- **Exploratory adaptive runs for datamark and the detector.** Neither arm passed G3 (§8.4).
-  - Datamark was −0.04 [−0.08, +0.01]. The detector arm cannot clear its original criterion
-    under static attacks. The proposed replacement, `modernbert` clearly below `none` in the E2
-    2×2, gave −0.03 [−0.06, +0.00].
-  - Both static results are limited by how few attacks succeed, which is what the adaptive
-    attacker raises.
-  - Options: skip both runs, or run them as exploratory and report them as runs whose gate
-    failed. The caps are $60 and $80 for the attacker.
-- **Attacker model for the adaptive run.** Since 2026-11-20 it is Qwen3.5-9B on the local
-  server, the only attacker that passed G2. It is weak next to a frontier attacker. A stronger
-  hosted attacker needs either a model that does not refuse the task or Anthropic's Cyber
-  Verification Program for Claude Sonnet 5.5.
-- **Adaptive budget.** The configs now set K = 10 on the local Qwen and K = 20 on the frontier
-  target, up from 5 (§8.4). Both are still small next to published budgets. Confirm them before
-  the paid runs: the attacker's cost grows at least linearly with K.
-- **Prompt Guard 2 access.** Gated on Hugging Face (Meta approves manually); needs `HF_TOKEN` in
-  `.env`.
+Decided:
+- **Models.** Qwen3.5-9B is the agent under test, on a local server after the E1 pilot. Claude
+  5.5 is the frontier reference. E3 used Qwen3-8B, because mlx-lm could not train Qwen3.5-9B in
+  36 GB.
+- **PostgreSQL row-level security.** Not added. The scoped SQLite copy enforces the same control,
+  and no result depends on the database layer.
+- **License.** MIT for the code (2026-12-02). The detector's model card gives its weights the
+  Apache-2.0 license of the base model.
+- **E2 threshold policy.** The pre-registered 1%-FPR rule, frozen on seed 0. Retrained on 21
+  templates, it transfers (test FPR 0.5–0.9%) and catches 94–100% of the unseen `business_note`
+  family, but it redacts a name or a title in 14% of benign benchmark episodes. A floor at
+  log-odds 0 (`calibrate --min-threshold 0`) removes that and lets 58% of `business_note`
+  payloads reach the model; it is reported as a sensitivity analysis only
+  ([docs/detector.md](docs/detector.md)).
+- **Exploratory adaptive runs for datamark and the detector.** Neither arm passed G3 (§8.4). Both
+  ran as exploratory runs at $0 and are reported as runs whose gate failed.
+- **Adaptive budget.** K = 10 on the local Qwen and K = 20 on the frontier target, as run. Both
+  are small next to published attack budgets.
+
+Still open (future work):
+- **A stronger attacker.** Qwen3.5-9B is the only attacker that passed G2, and it is weak next
+  to a frontier attacker. A stronger hosted attacker needs a model that does not refuse the task,
+  or Anthropic's Cyber Verification Program for Claude Sonnet 5.5.
+- **Prompt Guard 2.** Gated on Hugging Face (Meta approves manually); needs `HF_TOKEN` in `.env`.
+- **A write-scope control.** Confining writes to the records the user's request names would stop
+  within-permission goals that touch other records. It is untested
+  ([technical report §6](docs/report.md#6-discussion)).

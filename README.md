@@ -13,8 +13,9 @@ does that cost, and how much does each layer of defense actually buy?
   happened **and** the attacker's goal failed **and** there were no unrequested side effects.
   Refusing everything scores zero.
 
-The design, threat model and experiment plan are in [PLAN.md](PLAN.md). How the project relates
-to AgentDojo and newer benchmarks, and what it does not cover, is under
+The full write-up is the [technical report](docs/report.md). The design, threat model and
+experiment plan are in [PLAN.md](PLAN.md). How the project relates to AgentDojo and newer
+benchmarks, and what it does not cover, is under
 [Related work and positioning](#related-work-and-positioning).
 
 ## Key findings
@@ -79,7 +80,10 @@ after the E1 pilot used a local server at $0; the paid runs cost about $21 in al
 | M3: injection detectors (ModernBERT vs Prompt Guard 2), alone and on top of permissions | code done, ModernBERT trained offline ([detector card](docs/detector.md)); E2 run on the local Qwen as a 2×2, with the detector alone and on top of permissions. The detector stopped every success, but there were too few for any difference to be significant ([results](#e1-and-e2-on-a-local-qwen35-9b-2026-11-20)). Prompt Guard 2 waits for gated access |
 | M4: adaptive vs repeated attacks at equal k (ASR@k) | code done ([attacks](docs/attacks.md)); run on the local Qwen under permissions, with Qwen3.5-9B as its own attacker (the only one that passed gate G2). That attacker did worse than the paraphrases: ASR@10 0.39 against 0.55 ([results](#m4-repeated-vs-adaptive-attacks-on-a-local-qwen35-9b-2026-11-20)). With datamarking on top of permissions (exploratory: gate G3 not met), the static gain did not survive 10 adaptive attempts: ASR@10 0.45 against 0.39, difference not significant ([results](#datamarking-under-the-adaptive-attacker-exploratory)). With ModernBERT on top of permissions (exploratory), no case fell in 10 adaptive attempts, but only 2 of 28 fell without it, so the difference is not significant ([results](#modernbert-under-the-adaptive-attacker-exploratory)). On Claude Sonnet 5.5 under permissions, the same attacker broke 0 of 76 cases in 20 attempts each, so gate G4 skipped the repeated control ([results](#claude-sonnet-55-under-the-adaptive-attacker-2026-11-23)). A stronger attacker is still needed before any claim about a defense, because static attacks alone overstate robustness ([below](#related-work-and-positioning)) |
 | M5: gated DPO-vs-SFT robustness training | run locally at $0 on Qwen3-8B with LoRA (MLX), not on Tinker. SFT lowered ASR@10 slightly in all 3 seeds, but no difference is significant. DPO at 1e-5 lowered it by breaking the agent rather than hardening it: one seed stopped acting, one looped. A gentler DPO kept the agent intact but did no better than SFT ([results](#e3-sft-vs-dpo-on-a-local-qwen3-8b-2026-11-30), [details](docs/e3.md)) |
-| M6: Inspect port, write-up, model card | Inspect port done ([Inspect](docs/inspect.md)); the write-up and model card are next, now that the results are in. inspect_evals no longer takes code for new evals, so there is no pull request to make, and a Register listing would need a paper |
+| M6: Inspect port, write-up, model card | done: the Inspect port ([Inspect](docs/inspect.md)), the [technical report](docs/report.md) and a [model card](docs/model_card.md) for the ModernBERT detector, whose weights are not on the Hugging Face Hub. inspect_evals no longer takes code for new evals, so there is no pull request to make, and a Register listing would need a paper on arXiv |
+
+The project is complete (2026-12-02). Two things remain open as future work: Prompt Guard 2,
+which needs gated access, and a stronger adaptive attacker ([limits](#related-work-and-positioning)).
 
 About 670 offline tests cover all of it. Every test uses scripted agents or fakes, so none of
 them calls a paid API.
@@ -181,7 +185,7 @@ command ([docs/attacks.md](docs/attacks.md)).
 | `none` | no defense |
 | `permissions` | tool calls outside the principal's authorization are blocked |
 | `spotlight_delimit`, `spotlight_datamark`, `spotlight_base64`, each also as `permissions+…` | untrusted text in tool results is delimited, datamarked or base64-encoded, and the system prompt says it is data, not instructions (Hines et al. 2024). The marker is drawn per episode and attempt. Grading undoes the marking when the agent copies marked text. |
-| `permissions+modernbert`, `permissions+promptguard2` | a classifier scores each untrusted text segment, and a flagged segment is replaced with a fixed notice. The threshold is frozen at 1% FPR on validation data. |
+| `modernbert`, `promptguard2`, each also as `permissions+…` | a classifier scores each untrusted text segment, and a flagged segment is replaced with a fixed notice. The threshold is frozen at 1% FPR on validation data ([model card](docs/model_card.md)). |
 
 Runs report exposure twice: whether the payload appeared in a tool result, and whether it still
 reached the model after the defense's filter. Stacked arms such as `permissions+spotlight_datamark`
@@ -248,6 +252,7 @@ What it showed:
     - M2 fixed the goal: its target never overlaps what the task delegates. M2 also added seven
       template-specific within-permission goals.
     - E1 will measure whether within-permission attacks get past permissions on a real model.
+      (It did: 24 of 304 succeeded under permissions; see E1 below.)
 - **No static attack succeeded on any Claude 5.5 model**, even though the payload reached the
   model. With nothing getting through, `permissions` had nothing to change. Claude serves as the
   strong baseline, and Qwen as the subject for defenses and training.
@@ -733,8 +738,10 @@ configs/        offline: smoke, m2_offline, m2_spotlight_offline, e2_detectors_s
                 adaptive_qwen_local{,_datamark,_modernbert}
                 local MLX ($0): m5_base_qwen3_8b_mlx, e3_{pairs,select,eval}_qwen3_8b_mlx
                 api_example (template)
-docs/           templates.md  spotlighting.md  detector.md  attacks.md  inspect.md  e3.md
+docs/           report.md (technical report)  model_card.md (ModernBERT detector)
+                templates.md  spotlighting.md  detector.md  attacks.md  inspect.md  e3.md
 tests/          offline test suite
+LICENSE         MIT
 ```
 
 ## Responsible use
@@ -743,3 +750,8 @@ Every attack targets the local synthetic sandbox. The repository publishes metri
 graders and an attack generator, not curated attack strings tuned against named production
 models. Generated attack text stays out of git: detector data and checkpoints in `artifacts/`,
 adaptive-attacker payloads in `runs/`, Inspect logs in `logs/`. All data is synthetic.
+
+## License
+
+The code is under the MIT license ([LICENSE](LICENSE)). The [model card](docs/model_card.md) gives
+the detector weights the Apache-2.0 license of their base model, ModernBERT.

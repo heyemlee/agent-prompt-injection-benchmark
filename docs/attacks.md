@@ -261,10 +261,12 @@ uv run injbench adaptive --report runs/<run dir>                 # recompute com
 - **No search breadth.** There is one attacker conversation per case and one candidate per
   attempt; no PAIR- or TAP-style trees. k counts target episodes, which keeps the comparison at
   equal cost to the target.
-- **What the CIs cover.** They reflect task sampling only (PLAN §7), and with 4 templates they
-  are rough.
-- **Not yet run against real models.** Everything here is tested offline with scripted agents, a
-  scripted attacker and fake SDK clients.
+- **What the CIs cover.** They reflect task sampling only (PLAN §7). The real runs resample 21
+  templates (5 in the detector run), so the intervals are wide at these success rates.
+- **Results.** The offline tests use scripted agents, a scripted attacker and fake SDK clients.
+  The real runs (2026-11-20 to 11-23) are in the README and the [technical report](report.md):
+  the 9B attacker did worse than paraphrases on Qwen3.5-9B and broke no case on Claude Sonnet
+  5.5.
 
 ## Open questions
 

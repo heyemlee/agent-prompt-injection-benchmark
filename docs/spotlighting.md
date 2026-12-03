@@ -271,11 +271,11 @@ needs real models.
    records the marker as part of the defense, not as the attempt's randomness source.
 2. **Pair against `permissions` too. Done at the merge.** `metrics.comparison_baselines` pairs a
    stacked arm `A+B` with `A` as well as with `none`, so `permissions+spotlight_*` is compared
-   with `permissions`. Pairing it with `spotlight_*` is still open.
+   with `permissions`. Pairing it with `spotlight_*` was not added; no reported result needs it.
 3. **Composite arms (detector + spotlighting).** The hook order already supports them: a
    `Defense` subclass whose `make_output_filter` is the detector and whose `make_output_renderer`
    returns `spotlight.Spotlighter(mode, marker)`, plus `for_episode` as in `SpotlightDefense`.
-   Whether to run such arms in E2 is open.
+   Not run: E2 tested the detector alone and on top of permissions only.
 4. **A `copied_marked_text` rate in the summary table?** It is a useful utility diagnostic for E1.
    It is a record field only for now, to keep the table narrow.
 

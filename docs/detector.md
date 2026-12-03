@@ -6,13 +6,15 @@ flagged tool-output segments, on top of least-privilege permissions. Two arms ar
 runs alone (`promptguard2`, `modernbert`), without permissions. This page covers the dataset, the
 splits, training, calibration, latency, preliminary offline results and how to run everything.
 
-**Status (2026-11-19).**
+**Status (2026-12-02, final).**
 - Done and run offline: the dataset builder, the shared chunker, the ModernBERT fine-tune (3
-  seeds), calibration, evaluation, latency, an end-to-end proxy with scripted agents, both arms
+  seeds), calibration, evaluation, latency, an end-to-end proxy with scripted agents, the arms
   and the `injbench-detect` CLI.
-- Implemented and tested against a stand-in, but **not run: Prompt Guard 2.** Its weights are
-  gated (manual approval by Meta) and this worktree has no Hugging Face token.
-- Not part of this branch: the paid end-to-end E2 run.
+- Run end to end with a real agent: E2 on a local Qwen3.5-9B as a 2×2, and an exploratory run
+  under the adaptive attacker. The results are in the README and the
+  [technical report](report.md); the [model card](model_card.md) summarizes the seed-0 detector.
+- Implemented and tested against a stand-in, but **never run: Prompt Guard 2.** Its weights are
+  gated (manual approval by Meta), and no Hugging Face token with access was available.
 
 **Merged into `main` (2026-11-19).** After the M2 templates landed, the dataset was rebuilt on all
 21 templates, with val and test templates in worlds of their own (see Splits), and ModernBERT was
@@ -71,7 +73,8 @@ The benign text the 1% rule redacted was person names in ticket fields (`Casey C
 4. **Recommendation for E2: keep the pre-registered rule** (1% validation FPR, frozen, seed 0) as
    the arm, and report the floor as a sensitivity analysis. Choosing the threshold after seeing
    test numbers would bias E2. Benign completion in the paid run will show whether redacted
-   names cost any task success.
+   names cost any task success. (E2, 2026-11-20: benign text was redacted in 2 of 20 benign
+   episodes; one task also fails without any defense, and the other still succeeded.)
 
 ## Findings from the 4-template run (preliminary)
 
@@ -113,7 +116,7 @@ threshold policy before that run (open question 1).
 ```bash
 uv sync --extra detect                                # torch + transformers; the core needs neither
 uv run injbench-detect build-data                     # dataset -> artifacts/detect/data (no torch needed)
-uv run injbench-detect train                          # ModernBERT-base, seed 0 (~1.5 min on an M4 Pro CPU)
+uv run injbench-detect train                          # ModernBERT-base, seed 0 (~13 min on an M4 Pro CPU)
 uv run injbench-detect calibrate --detector modernbert
 uv run injbench-detect evaluate --tag modernbert
 uv run injbench-detect latency --tag modernbert
@@ -509,20 +512,17 @@ threshold.
 
 ## Limitations
 
-- **Preliminary.** There are 4 templates, one of them in test. Every test injection sits in a KB
-  article.
+Updated 2026-12-02 for the final state. The 4-template sections above stay preliminary.
 - **Prompt Guard 2 is not run** (gated).
 - **The data is synthetic and repetitive**, and the payload phrasings are fixed. There is one
   held-out family, and goal instructions are shared across families.
-- **Static attacks only.** A detector is a fixed target for adaptive attacks (M4), which are not
-  tested here.
+- **Too few successes to stop.** With a real agent on the 5 test templates, attacks rarely
+  succeeded even without a defense: 6 of 216 static attacks, and 2 of 28 cases under the 9B
+  adaptive attacker. No end-to-end difference is significant.
+- **A fixed target.** The adaptive run used a weak attacker whose feedback does not say whether
+  the detector removed its text. A stronger attacker could optimize against the detector.
 - **Some text is not scanned.** Strings shorter than 64 characters without whitespace are skipped;
   an attacker could use that.
-- **Scripted agents only.** The end-to-end numbers come from a scripted agent, so redaction
-  cannot change its behavior; real benign completion needs the paid run.
-- **Pre-filter exposure.** Until the spotlighting branch's `exposed_after_filter` is merged,
-  `exposed` in run records is measured before the filter. `e2e-proxy` checks the filtered tool
-  messages itself.
 - **Determinism.** Training here ran on the CPU. On MPS, reruns can differ slightly.
 
 ## Open questions for the coordinator
@@ -531,14 +531,15 @@ threshold.
    seed 0) flagged anything the model was not maximally sure was benign, and a floor at log-odds 0
    looked free. On 21 templates it is not free: the floor drops unseen-family recall from 94% to
    8.5%. The recommendation above is to keep the pre-registered rule and report the floor as a
-   sensitivity analysis. The final call is the user's, before the paid run.
+   sensitivity analysis. **Decided:** E2 used the pre-registered rule, and the floor is reported
+   as a sensitivity analysis only.
 2. **Family split.** Should one seen family also be held out of training and used only for
    validation, so that model selection rewards family generalization? The 21-template results
    make this sharper: the seen families are trivially separable, and only the unseen one tests
-   generalization.
+   generalization. Still open.
 3. **After the M2 merge, rebuild and retrain.** Done 2026-11-19; see "After the merge: 21
    templates".
-4. **Prompt Guard 2** needs `HF_TOKEN` for an account with approved access.
+4. **Prompt Guard 2** needs `HF_TOKEN` for an account with approved access. Still open.
 5. **`uv.lock`.** Re-locked with both extras at the merge.
 
 ## Files
